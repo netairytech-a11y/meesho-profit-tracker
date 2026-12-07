@@ -1,0 +1,1637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meesho ProfitCheck — Auto Payment, Return & Profit/Loss Tracker</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (xlsx) for reading & exporting Excel/CSV completely client-side -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- Font Awesome for clean icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            meesho: {
+              50: '#fdf2f8',
+              100: '#fce7f3',
+              500: '#ec4899',
+              600: '#db2777',
+              700: '#be185d',
+              900: '#831843',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .dropzone-active {
+      border-color: #db2777 !important;
+      background-color: #fdf2f8 !important;
+    }
+    /* Custom scrollbar for tables */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-meesho-600 to-purple-700 flex items-center justify-center text-white font-extrabold text-xl shadow-sm">
+          M
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Meesho ProfitCheck</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <i class="fa-solid fa-shield-halved mr-1"></i> 100% Private (Browser-Only)
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 hidden sm:block">Files upload karein — Orders, Returns aur Asli Profit/Loss khud calculate hoga</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button id="btnDemoData" onclick="loadDemoData()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <i class="fa-solid fa-wand-magic-sparkles text-meesho-600"></i>
+          <span>Demo Data Dekhein</span>
+        </button>
+        <button id="btnResetAll" onclick="resetAllData()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span class="hidden sm:inline">Reset</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast / Message Banner Container (Replaces alert()) -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Step 1: Zero-Config File Upload Section -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-meesho-600 text-white text-xs flex items-center justify-center font-bold">1</span>
+            Apni Meesho Files Upload Karein (.xlsx / .csv)
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Koi setting karne ki zaroorat nahi — website khud columns aur calculations detect kar legi.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="downloadSampleCostTemplate()" class="text-xs font-medium text-meesho-600 hover:text-meesho-700 underline flex items-center gap-1">
+            <i class="fa-solid fa-download"></i> Sample SKU Cost CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Upload Box 1: Payment Report (Primary) -->
+        <div id="dropPayment" class="relative border-2 border-dashed border-slate-300 rounded-xl p-4 hover:border-meesho-500 transition cursor-pointer bg-slate-50/50 flex flex-col justify-between" onclick="document.getElementById('filePayment').click()">
+          <input type="file" id="filePayment" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelect(event, 'payment')" />
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-meesho-100 text-meesho-700">Zaroori (Main File)</span>
+              <span id="badgePayment" class="text-xs font-medium text-slate-400">Pending</span>
+            </div>
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-lg bg-meesho-50 text-meesho-600 flex items-center justify-center shrink-0 mt-0.5">
+                <i class="fa-solid fa-indian-rupee-sign text-lg"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">1. Meesho Payment Report</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Payments &gt; Download Payment Report (.xlsx / .csv)</p>
+              </div>
+            </div>
+          </div>
+          <div id="statusPayment" class="mt-3 pt-2.5 border-t border-slate-200/70 text-xs text-slate-500 flex items-center justify-between">
+            <span>Click ya file drag karein</span>
+            <i class="fa-solid fa-cloud-arrow-up text-slate-400"></i>
+          </div>
+        </div>
+
+        <!-- Upload Box 2: Order Report (Optional) -->
+        <div id="dropOrders" class="relative border-2 border-dashed border-slate-300 rounded-xl p-4 hover:border-indigo-500 transition cursor-pointer bg-slate-50/50 flex flex-col justify-between" onclick="document.getElementById('fileOrders').click()">
+          <input type="file" id="fileOrders" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelect(event, 'orders')" />
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-indigo-50 text-indigo-700">Recommended</span>
+              <span id="badgeOrders" class="text-xs font-medium text-slate-400">Optional</span>
+            </div>
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                <i class="fa-solid fa-box-open text-lg"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">2. Meesho Order Report</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Orders &gt; Download Order Report (Pending/Cancelled track karne ke liye)</p>
+              </div>
+            </div>
+          </div>
+          <div id="statusOrders" class="mt-3 pt-2.5 border-t border-slate-200/70 text-xs text-slate-500 flex items-center justify-between">
+            <span>Click ya file drag karein</span>
+            <i class="fa-solid fa-cloud-arrow-up text-slate-400"></i>
+          </div>
+        </div>
+
+        <!-- Upload Box 3: SKU Cost Sheet (Optional) -->
+        <div id="dropCosts" class="relative border-2 border-dashed border-slate-300 rounded-xl p-4 hover:border-emerald-500 transition cursor-pointer bg-slate-50/50 flex flex-col justify-between" onclick="document.getElementById('fileCosts').click()">
+          <input type="file" id="fileCosts" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelect(event, 'costs')" />
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-emerald-50 text-emerald-700">Auto-Saved</span>
+              <span id="badgeCosts" class="text-xs font-medium text-slate-400">Optional</span>
+            </div>
+            <div class="flex items-start gap-3">
+              <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                <i class="fa-solid fa-tags text-lg"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">3. SKU Cost Price Sheet</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Excel upload karein ya neeche table mein direct cost dalein</p>
+              </div>
+            </div>
+          </div>
+          <div id="statusCosts" class="mt-3 pt-2.5 border-t border-slate-200/70 text-xs text-slate-500 flex items-center justify-between">
+            <span>Click ya file drag karein</span>
+            <i class="fa-solid fa-cloud-arrow-up text-slate-400"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Column Auto-Mapper Bar (Hidden until at least 1 file uploaded) -->
+      <div id="columnMapperBar" class="hidden mt-4 pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+          <span id="detectedSummaryText">Columns auto-detected successfully.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="toggleColumnMapper()" class="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition">
+            <i class="fa-solid fa-sliders mr-1"></i> Column Mapping Check/Edit Karein
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Column Mapping Panel -->
+      <div id="columnMapperPanel" class="hidden mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between">
+          <h4 class="text-sm font-bold text-slate-800">Auto-Detected Column Mapping (Agar Meesho header alag ho toh yahan badlein)</h4>
+          <button onclick="toggleColumnMapper()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="mapperFieldsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
+        <div class="flex justify-end">
+          <button onclick="reprocessData()" class="px-4 py-2 rounded-lg bg-meesho-600 hover:bg-meesho-700 text-white text-xs font-semibold shadow-sm transition">
+            Apply &amp; Recalculate
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Empty State Banner (Shown before data is loaded) -->
+    <section id="emptyStateSection" class="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center shadow-sm">
+      <div class="w-16 h-16 rounded-2xl bg-meesho-50 text-meesho-600 flex items-center justify-center mx-auto mb-4 text-2xl">
+        <i class="fa-solid fa-chart-pie"></i>
+      </div>
+      <h3 class="text-lg sm:text-xl font-bold text-slate-900">Apni Meesho Reports Upload Karke Hisab Dekhein</h3>
+      <p class="text-sm text-slate-500 max-w-xl mx-auto mt-2">
+        Upar apni <strong>Meesho Payment Report</strong> (aur chahein toh Order Report) upload karein. Website khud bata degi ki aapke kitne orders gaye, kitne deliver hue, kitne RTO/Customer Return aaye aur aapka asli Net Profit ya Loss kitna hai.
+      </p>
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <button onclick="document.getElementById('filePayment').click()" class="px-5 py-2.5 rounded-xl bg-meesho-600 hover:bg-meesho-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+          <i class="fa-solid fa-upload"></i> Payment Report Upload Karein
+        </button>
+        <button onclick="loadDemoData()" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition flex items-center gap-2">
+          <i class="fa-solid fa-play text-meesho-600"></i> Sample Demo Data Try Karein
+        </button>
+      </div>
+    </section>
+
+    <!-- Dashboard Content (Hidden until data is loaded) -->
+    <div id="dashboardContent" class="hidden space-y-6">
+
+      <!-- Smart Calculation Controls (Packaging & Damaged Return Toggles) -->
+      <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex items-center gap-2">
+            <label for="packagingCostInput" class="text-xs sm:text-sm font-semibold text-slate-700">
+              <i class="fa-solid fa-box text-slate-400 mr-1"></i> Packing Cost / Order (₹):
+            </label>
+            <input type="number" id="packagingCostInput" min="0" step="1" value="0" onchange="recalculateAll()" class="w-20 px-2.5 py-1.5 text-sm font-semibold border border-slate-300 rounded-lg focus:ring-2 focus:ring-meesho-500 focus:border-meesho-500 outline-none" />
+            <span class="text-xs text-slate-400 hidden sm:inline">(Delivered + RTO + Return par lagta hai)</span>
+          </div>
+
+          <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="countDamagedReturnToggle" onchange="recalculateAll()" class="w-4 h-4 rounded text-meesho-600 focus:ring-meesho-500 border-slate-300" />
+            <span class="text-xs sm:text-sm font-medium text-slate-700">Customer Return mein product cost bhi loss ginein (Damaged/Unsellable)</span>
+          </label>
+        </div>
+
+        <div class="flex items-center gap-2 self-end lg:self-auto">
+          <button onclick="exportFullExcelReport()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+            <i class="fa-solid fa-file-excel"></i>
+            <span>Full Profit Report Export (.xlsx)</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- KPI Summary Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <!-- Card 1: Total Orders -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-slate-500 text-xs font-semibold">
+            <span>TOTAL ORDERS</span>
+            <span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center"><i class="fa-solid fa-cart-shopping"></i></span>
+          </div>
+          <div id="kpiTotalOrders" class="text-2xl font-extrabold text-slate-900 mt-2">0</div>
+          <div id="kpiTotalOrdersSub" class="text-xs text-slate-500 mt-1">0 Cancelled / 0 Pending</div>
+        </div>
+
+        <!-- Card 2: Delivered Orders -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-emerald-700 text-xs font-semibold">
+            <span>DELIVERED ORDERS</span>
+            <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-circle-check"></i></span>
+          </div>
+          <div class="flex items-baseline gap-2 mt-2">
+            <span id="kpiDelivered" class="text-2xl font-extrabold text-emerald-700">0</span>
+            <span id="kpiDeliveryRate" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">0%</span>
+          </div>
+          <div class="text-xs text-slate-500 mt-1">Safal delivery orders</div>
+        </div>
+
+        <!-- Card 3: Total Returns (RTO + Customer Return) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-amber-700 text-xs font-semibold">
+            <span>WAPAS AAYE (RETURNS)</span>
+            <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-rotate-left"></i></span>
+          </div>
+          <div class="flex items-baseline gap-2 mt-2">
+            <span id="kpiTotalReturns" class="text-2xl font-extrabold text-amber-700">0</span>
+            <span id="kpiReturnRate" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">0%</span>
+          </div>
+          <div id="kpiReturnsBreakdown" class="text-xs text-slate-500 mt-1">0 RTO • 0 Cust. Return</div>
+        </div>
+
+        <!-- Card 4: Bank Settlement Received -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-indigo-700 text-xs font-semibold">
+            <span>BANK SETTLEMENT</span>
+            <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-building-columns"></i></span>
+          </div>
+          <div id="kpiBankSettlement" class="text-2xl font-extrabold text-slate-900 mt-2">₹0</div>
+          <div id="kpiGrossDelivered" class="text-xs text-slate-500 mt-1">Delivered payout: ₹0</div>
+        </div>
+
+        <!-- Card 5: Return Deductions / Loss -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-rose-700 text-xs font-semibold">
+            <span>RETURN SHIPPING LOSS</span>
+            <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-arrow-trend-down"></i></span>
+          </div>
+          <div id="kpiReturnDeduction" class="text-2xl font-extrabold text-rose-600 mt-2">₹0</div>
+          <div class="text-xs text-slate-500 mt-1">Reverse shipping katoti</div>
+        </div>
+
+        <!-- Card 6: ACTUAL NET PROFIT / LOSS -->
+        <div id="kpiNetProfitCard" class="bg-emerald-50/70 rounded-2xl border-2 border-emerald-300 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-bold" id="kpiNetProfitLabelRow">
+            <span id="kpiNetProfitTitle">ASLI NET PROFIT</span>
+            <span id="kpiNetProfitIcon" class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center"><i class="fa-solid fa-wallet"></i></span>
+          </div>
+          <div id="kpiNetProfit" class="text-2xl font-extrabold text-emerald-700 mt-2">₹0</div>
+          <div id="kpiNetProfitSub" class="text-xs font-medium text-emerald-800 mt-1">Sab kharch katne ke baad</div>
+        </div>
+      </section>
+
+      <!-- Visual Breakdown Bars (Order Status & Money Flow) -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Order Status Distribution -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-900">Orders Ka Hisab (Delivered vs RTO vs Customer Return)</h3>
+            <span id="chartOrderTotalBadge" class="text-xs font-semibold text-slate-500">0 Total</span>
+          </div>
+          <!-- Stacked Progress Bar -->
+          <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden flex my-3">
+            <div id="barDelivered" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%" title="Delivered"></div>
+            <div id="barRto" class="bg-amber-400 h-full transition-all duration-500" style="width: 0%" title="RTO (Courier Return)"></div>
+            <div id="barCustReturn" class="bg-rose-500 h-full transition-all duration-500" style="width: 0%" title="Customer Return"></div>
+            <div id="barOther" class="bg-slate-400 h-full transition-all duration-500" style="width: 0%" title="Pending / Cancelled"></div>
+          </div>
+          <!-- Legend Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-xs">
+            <div class="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-100">
+              <div class="flex items-center gap-1.5 font-semibold text-emerald-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Delivered
+              </div>
+              <div id="legDelivered" class="text-base font-bold text-slate-900 mt-1">0 (0%)</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-amber-50/60 border border-amber-100">
+              <div class="flex items-center gap-1.5 font-semibold text-amber-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> RTO Return
+              </div>
+              <div id="legRto" class="text-base font-bold text-slate-900 mt-1">0 (0%)</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-rose-50/60 border border-rose-100">
+              <div class="flex items-center gap-1.5 font-semibold text-rose-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Cust. Return
+              </div>
+              <div id="legCustReturn" class="text-base font-bold text-slate-900 mt-1">0 (0%)</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div class="flex items-center gap-1.5 font-semibold text-slate-700">
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Pending/Cancel
+              </div>
+              <div id="legOther" class="text-base font-bold text-slate-900 mt-1">0 (0%)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Financial Breakdown (Income vs Cost vs Loss) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-900">Paisa &amp; Profit Breakdown (₹)</h3>
+            <span id="profitMarginBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Margin: 0%</span>
+          </div>
+          <div class="space-y-3 text-xs sm:text-sm">
+            <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+              <span class="text-slate-600 flex items-center gap-2"><i class="fa-solid fa-plus-circle text-emerald-500"></i> Delivered Orders Payout (Meesho se aaya)</span>
+              <span id="finDeliveredPayout" class="font-bold text-slate-900">₹0</span>
+            </div>
+            <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+              <span class="text-slate-600 flex items-center gap-2"><i class="fa-solid fa-minus-circle text-amber-500"></i> Product Making Cost (Delivered items)</span>
+              <span id="finProductCost" class="font-bold text-slate-900">- ₹0</span>
+            </div>
+            <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+              <span class="text-slate-600 flex items-center gap-2"><i class="fa-solid fa-minus-circle text-rose-500"></i> Customer Return Shipping Loss (Katoti)</span>
+              <span id="finReturnLoss" class="font-bold text-rose-600">- ₹0</span>
+            </div>
+            <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+              <span class="text-slate-600 flex items-center gap-2"><i class="fa-solid fa-minus-circle text-slate-400"></i> Packaging &amp; Damaged Return Cost</span>
+              <span id="finExtraCost" class="font-bold text-slate-700">- ₹0</span>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="font-bold text-slate-900">Final Net Profit / Loss</span>
+              <span id="finNetTotal" class="text-base font-extrabold text-emerald-700">₹0</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Navigation Tabs for Detailed Tables -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="border-b border-slate-200 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+          <div class="flex items-center gap-1 sm:gap-2 overflow-x-auto py-2">
+            <button onclick="switchTab('skuTab')" id="tabBtn-skuTab" class="tab-btn active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-meesho-600 text-white shadow-sm transition whitespace-nowrap">
+              <i class="fa-solid fa-boxes-stacked mr-1.5"></i> SKU-Wise Profit &amp; Cost Setup
+            </button>
+            <button onclick="switchTab('ordersTab')" id="tabBtn-ordersTab" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition whitespace-nowrap">
+              <i class="fa-solid fa-list-check mr-1.5"></i> All Orders Ledger (<span id="tabOrderCount">0</span>)
+            </button>
+            <button onclick="switchTab('pendingTab')" id="tabBtn-pendingTab" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition whitespace-nowrap">
+              <i class="fa-solid fa-clock mr-1.5"></i> Pending Settlement (<span id="tabPendingCount">0</span>)
+            </button>
+          </div>
+
+          <div id="missingCostAlert" class="hidden py-2">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+              <span id="missingCostCountText">0 SKUs ki cost ₹0 hai — neeche dalein</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- TAB 1: SKU-Wise Profitability & Direct Inline Cost Editor -->
+        <div id="skuTab" class="tab-panel p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Har Product (SKU) Ka Profit/Loss &amp; Cost Price</h3>
+              <p class="text-xs text-slate-500">Yahan apne product ki <strong>Making Cost (₹)</strong> dalein — browser ise yaad rakhega aur saara profit turant update ho jayega.</p>
+            </div>
+            <div class="relative w-full sm:w-64">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="skuSearchInput" onkeyup="renderSkuTable()" placeholder="SKU search karein..." class="w-full pl-8 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-meesho-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th class="py-3 px-4">Product SKU</th>
+                  <th class="py-3 px-3 bg-emerald-50/70 text-emerald-900">Your Cost / Unit (₹)</th>
+                  <th class="py-3 px-3 text-center">Orders</th>
+                  <th class="py-3 px-3 text-center">Delivered</th>
+                  <th class="py-3 px-3 text-center">RTO</th>
+                  <th class="py-3 px-3 text-center">Cust. Return</th>
+                  <th class="py-3 px-3 text-center">Return %</th>
+                  <th class="py-3 px-3 text-right">Bank Settlement</th>
+                  <th class="py-3 px-3 text-right">Return Loss</th>
+                  <th class="py-3 px-4 text-right">Net Profit / Loss</th>
+                </tr>
+              </thead>
+              <tbody id="skuTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 2: Full Order-Level Ledger -->
+        <div id="ordersTab" class="tab-panel hidden p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <!-- Status Filter Pills -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="setOrderFilter('ALL')" id="filterBtn-ALL" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">All</button>
+              <button onclick="setOrderFilter('DELIVERED')" id="filterBtn-DELIVERED" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Delivered</button>
+              <button onclick="setOrderFilter('RTO')" id="filterBtn-RTO" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">RTO Return</button>
+              <button onclick="setOrderFilter('CUSTOMER_RETURN')" id="filterBtn-CUSTOMER_RETURN" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Customer Return</button>
+              <button onclick="setOrderFilter('PENDING')" id="filterBtn-PENDING" class="filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Pending / Cancelled</button>
+            </div>
+
+            <div class="relative w-full md:w-72">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="orderSearchInput" onkeyup="renderOrdersTable()" placeholder="Sub Order ID ya SKU khojein..." class="w-full pl-8 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-meesho-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[520px]">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 z-10">
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th class="py-3 px-4">Sub Order No</th>
+                  <th class="py-3 px-3">SKU</th>
+                  <th class="py-3 px-3 text-center">Qty</th>
+                  <th class="py-3 px-3">Status</th>
+                  <th class="py-3 px-3 text-right">Meesho Settlement</th>
+                  <th class="py-3 px-3 text-right">Product + Pack Cost</th>
+                  <th class="py-3 px-4 text-right">Net Profit / Loss</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+          <div id="ordersPaginationInfo" class="text-xs text-slate-500 text-right"></div>
+        </div>
+
+        <!-- TAB 3: Pending Settlement (Dispatched in Order Report but missing in Payment Report) -->
+        <div id="pendingTab" class="tab-panel hidden p-4 sm:p-6 space-y-4">
+          <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 flex items-start gap-3">
+            <i class="fa-solid fa-circle-info text-indigo-600 mt-0.5"></i>
+            <div class="text-xs sm:text-sm text-indigo-950">
+              <p class="font-bold">Ye kaunse orders hain?</p>
+              <p class="text-indigo-800 mt-0.5">Ye wo orders hain jo aapki <strong>Order Report</strong> mein toh hain, lekin abhi tak aapki <strong>Payment Report</strong> mein inka settlement nahi aaya hai (ya toh ye abhi transit mein hain, ya inki payment aani baaki hai).</p>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[480px]">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 z-10">
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th class="py-3 px-4">Sub Order No</th>
+                  <th class="py-3 px-3">SKU</th>
+                  <th class="py-3 px-3 text-center">Qty</th>
+                  <th class="py-3 px-3">Order Report Status</th>
+                  <th class="py-3 px-3">Order Date</th>
+                  <th class="py-3 px-4 text-right">Est. Product Cost</th>
+                </tr>
+              </thead>
+              <tbody id="pendingTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p>Meesho ProfitCheck • Aapki koi bhi file kisi server par upload nahi hoti — 100% safe &amp; offline-capable.</p>
+      <p>Tip: SKU Cost ek baar dalne ke baad browser mein save rehti hai.</p>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // GLOBAL STATE & LOCAL STORAGE
+    // =========================================================================
+    const STORAGE_KEY_COSTS = 'meesho_profitcheck_sku_costs_v1';
+    const STORAGE_KEY_SETTINGS = 'meesho_profitcheck_settings_v1';
+
+    let rawPaymentRows = [];
+    let rawPaymentHeaders = [];
+    let rawOrderRows = [];
+    let rawOrderHeaders = [];
+
+    // Auto-detected or user-overridden column mappings
+    let colMap = {
+      payment: {
+        subOrderId: '',
+        settlement: '',
+        status: '',
+        sku: '',
+        qty: '',
+        orderDate: '',
+        paymentDate: ''
+      },
+      orders: {
+        subOrderId: '',
+        status: '',
+        sku: '',
+        qty: '',
+        orderDate: ''
+      }
+    };
+
+    // SKU Costs dictionary: { "SKU-101": 120, ... }
+    let skuCosts = {};
+    // Processed unified records
+    let unifiedOrders = [];
+    let skuSummaryList = [];
+    let currentOrderFilter = 'ALL';
+
+    // =========================================================================
+    // INITIALIZATION & DRAG-AND-DROP SETUP
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSavedLocalData();
+      setupDropzone('dropPayment', 'payment');
+      setupDropzone('dropOrders', 'orders');
+      setupDropzone('dropCosts', 'costs');
+    });
+
+    function loadSavedLocalData() {
+      try {
+        const savedCosts = localStorage.getItem(STORAGE_KEY_COSTS);
+        if (savedCosts) skuCosts = JSON.parse(savedCosts);
+
+        const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+        if (savedSettings) {
+          const s = JSON.parse(savedSettings);
+          if (typeof s.packagingCost === 'number') {
+            document.getElementById('packagingCostInput').value = s.packagingCost;
+          }
+          if (typeof s.countDamagedReturn === 'boolean') {
+            document.getElementById('countDamagedReturnToggle').checked = s.countDamagedReturn;
+          }
+        }
+      } catch (err) {
+        console.warn('LocalStorage read error:', err);
+      }
+    }
+
+    function saveLocalData() {
+      try {
+        localStorage.setItem(STORAGE_KEY_COSTS, JSON.stringify(skuCosts));
+        localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify({
+          packagingCost: parseFloat(document.getElementById('packagingCostInput').value) || 0,
+          countDamagedReturn: document.getElementById('countDamagedReturnToggle').checked
+        }));
+      } catch (err) {
+        console.warn('LocalStorage write error:', err);
+      }
+    }
+
+    function setupDropzone(elementId, fileType) {
+      const zone = document.getElementById(elementId);
+      if (!zone) return;
+
+      ['dragenter', 'dragover'].forEach(evt => {
+        zone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.add('dropzone-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evt => {
+        zone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.remove('dropzone-active');
+        });
+      });
+
+      zone.addEventListener('drop', (e) => {
+        const files = e.dataTransfer?.files;
+        if (files && files.length > 0) {
+          processUploadedFile(files[0], fileType);
+        }
+      });
+    }
+
+    function handleFileSelect(event, fileType) {
+      const file = event.target.files?.[0];
+      if (file) {
+        processUploadedFile(file, fileType);
+      }
+    }
+
+    // =========================================================================
+    // TOAST NOTIFICATION HELPER (NO alert() USED)
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-slate-900 text-white border-emerald-500',
+        error: 'bg-rose-900 text-white border-rose-400',
+        info: 'bg-indigo-900 text-white border-indigo-400'
+      };
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-circle-exclamation text-rose-300',
+        info: 'fa-circle-info text-indigo-300'
+      };
+
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.success}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.success} text-base"></i><span>${message}</span>`;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // =========================================================================
+    // EXCEL / CSV PARSING ENGINE (SHEETJS)
+    // =========================================================================
+    function processUploadedFile(file, fileType) {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+
+          // Meesho Payment reports sometimes have multiple sheets (e.g., "Order Payments", "Ads Cost", etc.)
+          // Pick the best sheet automatically
+          let targetSheetName = workbook.SheetNames[0];
+          if (fileType === 'payment' && workbook.SheetNames.length > 1) {
+            const preferred = workbook.SheetNames.find(name =>
+              /order|payment|settlement/i.test(name) && !/summary|instruction|ads/i.test(name)
+            );
+            if (preferred) targetSheetName = preferred;
+          }
+
+          const worksheet = workbook.Sheets[targetSheetName];
+          const jsonRows = parseSheetWithSmartHeader(worksheet);
+
+          if (!jsonRows || jsonRows.length === 0) {
+            showToast('File khaali hai ya valid rows nahi mili.', 'error');
+            return;
+          }
+
+          const headers = Object.keys(jsonRows[0]);
+
+          if (fileType === 'payment') {
+            rawPaymentRows = jsonRows;
+            rawPaymentHeaders = headers;
+            autoDetectPaymentColumns(headers);
+            updateUploadCardUI('Payment', file.name, jsonRows.length);
+            showToast(`Payment Report load ho gayi (${jsonRows.length} rows)!`);
+          } else if (fileType === 'orders') {
+            rawOrderRows = jsonRows;
+            rawOrderHeaders = headers;
+            autoDetectOrderColumns(headers);
+            updateUploadCardUI('Orders', file.name, jsonRows.length);
+            showToast(`Order Report load ho gayi (${jsonRows.length} rows)!`);
+          } else if (fileType === 'costs') {
+            const importedCount = parseSkuCostRows(jsonRows, headers);
+            updateUploadCardUI('Costs', file.name, importedCount);
+            showToast(`${importedCount} SKUs ki Cost Price import ho gayi!`);
+          }
+
+          buildColumnMapperUI();
+          reprocessData();
+        } catch (err) {
+          console.error(err);
+          showToast('File padhne mein dikkat aayi. Kripya valid .xlsx ya .csv file upload karein.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Finds the real header row (skips top summary/banner rows that Meesho sometimes puts on rows 1-2)
+    function parseSheetWithSmartHeader(worksheet) {
+      const aoa = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+      if (!aoa || aoa.length === 0) return [];
+
+      let headerRowIndex = 0;
+      for (let i = 0; i < Math.min(15, aoa.length); i++) {
+        const rowStr = aoa[i].map(cell => String(cell).toLowerCase()).join(' | ');
+        if (
+          rowStr.includes('sub order') ||
+          rowStr.includes('sub_order') ||
+          rowStr.includes('order id') ||
+          rowStr.includes('settlement') ||
+          rowStr.includes('sku')
+        ) {
+          headerRowIndex = i;
+          break;
+        }
+      }
+
+      const rawHeaders = aoa[headerRowIndex].map((h, idx) => {
+        const clean = String(h || '').trim();
+        return clean || `Column_${idx + 1}`;
+      });
+
+      const result = [];
+      for (let r = headerRowIndex + 1; r < aoa.length; r++) {
+        const rowArr = aoa[r];
+        if (!rowArr || rowArr.every(cell => String(cell).trim() === '')) continue;
+        const obj = {};
+        rawHeaders.forEach((h, idx) => {
+          obj[h] = rowArr[idx] !== undefined ? rowArr[idx] : '';
+        });
+        result.push(obj);
+      }
+      return result;
+    }
+
+    function updateUploadCardUI(typeCap, fileName, count) {
+      const badge = document.getElementById(`badge${typeCap}`);
+      const status = document.getElementById(`status${typeCap}`);
+      if (badge) {
+        badge.textContent = 'Uploaded';
+        badge.className = 'text-xs font-bold text-emerald-600';
+      }
+      if (status) {
+        status.innerHTML = `<span class="font-semibold text-slate-800 truncate max-w-[180px]" title="${fileName}"><i class="fa-solid fa-check-circle text-emerald-600 mr-1"></i>${fileName}</span><span class="text-slate-500 shrink-0">${count} rows</span>`;
+      }
+      document.getElementById('btnResetAll').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // SMART COLUMN AUTO-DETECTION FOR MEESHO HEADERS
+    // =========================================================================
+    function findBestColumn(headers, patterns) {
+      const lowerHeaders = headers.map(h => ({ orig: h, low: h.toLowerCase().replace(/[\s_-]+/g, ' ').trim() }));
+      for (const pat of patterns) {
+        // Exact match first
+        const exact = lowerHeaders.find(h => h.low === pat);
+        if (exact) return exact.orig;
+      }
+      for (const pat of patterns) {
+        // Partial match
+        const partial = lowerHeaders.find(h => h.low.includes(pat));
+        if (partial) return partial.orig;
+      }
+      return '';
+    }
+
+    function autoDetectPaymentColumns(headers) {
+      colMap.payment.subOrderId = findBestColumn(headers, [
+        'sub order no', 'sub order id', 'suborder no', 'suborder id', 'sub order', 'order id'
+      ]);
+      colMap.payment.settlement = findBestColumn(headers, [
+        'final settlement amount', 'total settlement amount', 'net settlement', 'settlement amount',
+        'payable amount', 'total sale amount', 'bank settlement', 'amount'
+      ]);
+      colMap.payment.status = findBestColumn(headers, [
+        'live order status', 'order status', 'payment status', 'status', 'return status', 'reason'
+      ]);
+      colMap.payment.sku = findBestColumn(headers, [
+        'supplier sku', 'sku', 'product sku', 'sku id', 'catalog id', 'product name'
+      ]);
+      colMap.payment.qty = findBestColumn(headers, [
+        'quantity', 'qty', 'item quantity'
+      ]);
+      colMap.payment.orderDate = findBestColumn(headers, [
+        'order date', 'created date', 'dispatch date'
+      ]);
+      colMap.payment.paymentDate = findBestColumn(headers, [
+        'payment date', 'settlement date', 'neft date'
+      ]);
+    }
+
+    function autoDetectOrderColumns(headers) {
+      colMap.orders.subOrderId = findBestColumn(headers, [
+        'sub order no', 'sub order id', 'suborder no', 'suborder id', 'sub order', 'order id'
+      ]);
+      colMap.orders.status = findBestColumn(headers, [
+        'reason for credit entry', 'live order status', 'order status', 'status'
+      ]);
+      colMap.orders.sku = findBestColumn(headers, [
+        'sku', 'supplier sku', 'product sku', 'sku id', 'product name'
+      ]);
+      colMap.orders.qty = findBestColumn(headers, [
+        'quantity', 'qty'
+      ]);
+      colMap.orders.orderDate = findBestColumn(headers, [
+        'order date', 'created date'
+      ]);
+    }
+
+    function parseSkuCostRows(rows, headers) {
+      const skuCol = findBestColumn(headers, ['sku', 'supplier sku', 'product sku', 'sku id', 'name']);
+      const costCol = findBestColumn(headers, ['cost price', 'cost', 'making cost', 'price', 'buy price', 'rate']);
+      if (!skuCol || !costCol) {
+        showToast('SKU Cost sheet mein "SKU" aur "Cost" column nahi mila.', 'error');
+        return 0;
+      }
+      let updated = 0;
+      rows.forEach(r => {
+        const sku = String(r[skuCol] || '').trim();
+        const cost = parseNumber(r[costCol]);
+        if (sku && !isNaN(cost) && cost >= 0) {
+          skuCosts[sku] = cost;
+          updated++;
+        }
+      });
+      saveLocalData();
+      return updated;
+    }
+
+    function buildColumnMapperUI() {
+      const bar = document.getElementById('columnMapperBar');
+      const grid = document.getElementById('mapperFieldsGrid');
+      if (rawPaymentRows.length === 0 && rawOrderRows.length === 0) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+
+      const summaryParts = [];
+      if (rawPaymentRows.length > 0) {
+        summaryParts.push(`Payment ID: <strong>${colMap.payment.subOrderId || 'Not Found'}</strong>`);
+        summaryParts.push(`Settlement: <strong>${colMap.payment.settlement || 'Not Found'}</strong>`);
+      }
+      if (rawOrderRows.length > 0) {
+        summaryParts.push(`Order ID: <strong>${colMap.orders.subOrderId || 'Not Found'}</strong>`);
+      }
+      document.getElementById('detectedSummaryText').innerHTML = `Auto-Detected: ${summaryParts.join(' • ')}`;
+
+      let html = '';
+      if (rawPaymentRows.length > 0) {
+        const pFields = [
+          { key: 'subOrderId', label: 'Payment: Sub Order ID' },
+          { key: 'settlement', label: 'Payment: Settlement ₹' },
+          { key: 'status', label: 'Payment: Order Status' },
+          { key: 'sku', label: 'Payment: SKU' },
+          { key: 'qty', label: 'Payment: Quantity' }
+        ];
+        pFields.forEach(f => {
+          html += `
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">${f.label}</label>
+              <select onchange="colMap.payment['${f.key}'] = this.value" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800">
+                <option value="">-- Select Column --</option>
+                ${rawPaymentHeaders.map(h => `<option value="${escapeHtml(h)}" ${colMap.payment[f.key] === h ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('')}
+              </select>
+            </div>
+          `;
+        });
+      }
+
+      if (rawOrderRows.length > 0) {
+        const oFields = [
+          { key: 'subOrderId', label: 'Orders: Sub Order ID' },
+          { key: 'status', label: 'Orders: Status' },
+          { key: 'sku', label: 'Orders: SKU' }
+        ];
+        oFields.forEach(f => {
+          html += `
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">${f.label}</label>
+              <select onchange="colMap.orders['${f.key}'] = this.value" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800">
+                <option value="">-- Select Column --</option>
+                ${rawOrderHeaders.map(h => `<option value="${escapeHtml(h)}" ${colMap.orders[f.key] === h ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('')}
+              </select>
+            </div>
+          `;
+        });
+      }
+      grid.innerHTML = html;
+    }
+
+    function toggleColumnMapper() {
+      document.getElementById('columnMapperPanel').classList.toggle('hidden');
+    }
+
+    // =========================================================================
+    // CORE DATA MERGING & CLASSIFICATION ENGINE
+    // =========================================================================
+    function parseNumber(val) {
+      if (typeof val === 'number') return val;
+      if (val === null || val === undefined || val === '') return 0;
+      const cleaned = String(val).replace(/[₹,\s]/g, '').trim();
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? 0 : num;
+    }
+
+    function reprocessData() {
+      if (rawPaymentRows.length === 0 && rawOrderRows.length === 0) {
+        return;
+      }
+
+      const orderMap = new Map();
+
+      // 1. Index Order Report first (if uploaded)
+      if (rawOrderRows.length > 0 && colMap.orders.subOrderId) {
+        rawOrderRows.forEach((row, idx) => {
+          const rawId = String(row[colMap.orders.subOrderId] || '').trim();
+          if (!rawId) return;
+          const id = rawId.toUpperCase();
+
+          const sku = colMap.orders.sku ? String(row[colMap.orders.sku] || '').trim() : 'UNKNOWN-SKU';
+          const qty = colMap.orders.qty ? Math.max(1, parseInt(parseNumber(row[colMap.orders.qty])) || 1) : 1;
+          const rawStatus = colMap.orders.status ? String(row[colMap.orders.status] || '').trim() : '';
+          const orderDate = colMap.orders.orderDate ? String(row[colMap.orders.orderDate] || '').trim() : '';
+
+          if (!orderMap.has(id)) {
+            orderMap.set(id, {
+              subOrderId: rawId,
+              sku: sku || 'UNKNOWN-SKU',
+              qty: qty,
+              orderReportStatus: rawStatus,
+              paymentStatus: '',
+              settlement: 0,
+              hasPaymentEntry: false,
+              orderDate: orderDate
+            });
+          } else {
+            const existing = orderMap.get(id);
+            if (sku && existing.sku === 'UNKNOWN-SKU') existing.sku = sku;
+            if (rawStatus) existing.orderReportStatus = rawStatus;
+          }
+        });
+      }
+
+      // 2. Merge / Aggregate Payment Report rows by Sub Order No
+      // (Meesho sometimes has multiple rows for the same Sub Order ID, e.g., sale payout + later return deduction)
+      if (rawPaymentRows.length > 0) {
+        rawPaymentRows.forEach((row, idx) => {
+          const idCol = colMap.payment.subOrderId;
+          const rawId = idCol ? String(row[idCol] || '').trim() : `ROW-${idx + 1}`;
+          if (!rawId) return;
+          const id = rawId.toUpperCase();
+
+          const settlementVal = colMap.payment.settlement ? parseNumber(row[colMap.payment.settlement]) : 0;
+          const statusVal = colMap.payment.status ? String(row[colMap.payment.status] || '').trim() : '';
+          const skuVal = colMap.payment.sku ? String(row[colMap.payment.sku] || '').trim() : '';
+          const qtyVal = colMap.payment.qty ? Math.max(1, parseInt(parseNumber(row[colMap.payment.qty])) || 1) : 1;
+          const dateVal = colMap.payment.orderDate ? String(row[colMap.payment.orderDate] || '').trim() : '';
+
+          if (!orderMap.has(id)) {
+            orderMap.set(id, {
+              subOrderId: rawId,
+              sku: skuVal || 'UNKNOWN-SKU',
+              qty: qtyVal,
+              orderReportStatus: '',
+              paymentStatus: statusVal,
+              settlement: settlementVal,
+              hasPaymentEntry: true,
+              orderDate: dateVal
+            });
+          } else {
+            const item = orderMap.get(id);
+            item.settlement += settlementVal;
+            item.hasPaymentEntry = true;
+            if (skuVal && (!item.sku || item.sku === 'UNKNOWN-SKU')) item.sku = skuVal;
+            if (statusVal) {
+              // Keep the latest or return-indicating status
+              if (/return|rto|cancel/i.test(statusVal) || !item.paymentStatus) {
+                item.paymentStatus = statusVal;
+              }
+            }
+            if (qtyVal > 1 && item.qty === 1) item.qty = qtyVal;
+            if (dateVal && !item.orderDate) item.orderDate = dateVal;
+          }
+        });
+      }
+
+      // 3. Classify every order into: DELIVERED, RTO, CUSTOMER_RETURN, CANCELLED, PENDING
+      unifiedOrders = [];
+      orderMap.forEach((item) => {
+        const combinedStatus = `${item.paymentStatus} ${item.orderReportStatus}`.toLowerCase();
+        let category = 'PENDING';
+        let displayStatus = item.paymentStatus || item.orderReportStatus || 'Pending';
+
+        if (!item.hasPaymentEntry) {
+          // Only in Order Report
+          if (/cancel/i.test(combinedStatus)) {
+            category = 'CANCELLED';
+            displayStatus = 'Cancelled';
+          } else if (/rto|courier return/i.test(combinedStatus)) {
+            category = 'RTO';
+            displayStatus = 'RTO (Order Report)';
+          } else if (/return/i.test(combinedStatus)) {
+            category = 'CUSTOMER_RETURN';
+            displayStatus = 'Customer Return (Unsettled)';
+          } else {
+            category = 'PENDING';
+            displayStatus = item.orderReportStatus || 'Pending Settlement';
+          }
+        } else {
+          // Present in Payment Report
+          if (/rto|courier return|undelivered/i.test(combinedStatus)) {
+            category = 'RTO';
+            displayStatus = 'RTO (Courier Return)';
+          } else if (/customer return|return|reverse/i.test(combinedStatus)) {
+            category = 'CUSTOMER_RETURN';
+            displayStatus = 'Customer Return';
+          } else if (/cancel/i.test(combinedStatus) && Math.abs(item.settlement) < 1) {
+            category = 'CANCELLED';
+            displayStatus = 'Cancelled';
+          } else if (item.settlement < 0) {
+            // Negative settlement in Meesho is almost always Reverse Shipping deduction on Customer Return
+            category = 'CUSTOMER_RETURN';
+            displayStatus = item.paymentStatus || 'Customer Return (Deducted)';
+          } else if (item.settlement === 0) {
+            // 0 settlement in payment report is typically RTO or Cancelled
+            category = 'RTO';
+            displayStatus = item.paymentStatus || 'RTO / ₹0 Settlement';
+          } else {
+            // Positive settlement > 0
+            category = 'DELIVERED';
+            displayStatus = item.paymentStatus || 'Delivered';
+          }
+        }
+
+        // Ensure SKU exists in skuCosts dictionary so it appears in SKU editor
+        if (item.sku && !(item.sku in skuCosts)) {
+          skuCosts[item.sku] = 0;
+        }
+
+        unifiedOrders.push({
+          ...item,
+          category,
+          displayStatus,
+          unitCost: 0,
+          packCost: 0,
+          netProfit: 0
+        });
+      });
+
+      document.getElementById('emptyStateSection').classList.add('hidden');
+      document.getElementById('dashboardContent').classList.remove('hidden');
+
+      recalculateAll();
+    }
+
+    // =========================================================================
+    // REAL-TIME PROFIT / LOSS RECALCULATION
+    // =========================================================================
+    function recalculateAll() {
+      const packPerOrder = Math.max(0, parseFloat(document.getElementById('packagingCostInput').value) || 0);
+      const countDamagedReturn = document.getElementById('countDamagedReturnToggle').checked;
+      saveLocalData();
+
+      let totalOrders = unifiedOrders.length;
+      let deliveredCount = 0;
+      let rtoCount = 0;
+      let custReturnCount = 0;
+      let cancelledCount = 0;
+      let pendingCount = 0;
+
+      let totalBankSettlement = 0;
+      let deliveredPayoutSum = 0;
+      let deliveredProductCostSum = 0;
+      let returnDeductionSum = 0; // Positive number representing loss
+      let extraCostSum = 0; // Packaging + damaged return product cost
+      let totalNetProfit = 0;
+
+      const skuMap = new Map();
+
+      unifiedOrders.forEach(order => {
+        const unitCost = Math.max(0, parseFloat(skuCosts[order.sku]) || 0);
+        const totalItemMakingCost = unitCost * order.qty;
+        let orderPackCost = 0;
+        let orderNetProfit = 0;
+
+        if (order.category === 'DELIVERED') {
+          deliveredCount++;
+          orderPackCost = packPerOrder;
+          orderNetProfit = order.settlement - totalItemMakingCost - orderPackCost;
+
+          totalBankSettlement += order.settlement;
+          deliveredPayoutSum += order.settlement;
+          deliveredProductCostSum += totalItemMakingCost;
+          extraCostSum += orderPackCost;
+        } else if (order.category === 'RTO') {
+          rtoCount++;
+          // RTO: Meesho deducts ₹0, product returns safely, only packaging cost is lost
+          orderPackCost = packPerOrder;
+          const rtoSettlementImpact = order.settlement; // Usually 0, but include if any adjustment
+          orderNetProfit = rtoSettlementImpact - orderPackCost;
+
+          totalBankSettlement += rtoSettlementImpact;
+          if (rtoSettlementImpact < 0) returnDeductionSum += Math.abs(rtoSettlementImpact);
+          extraCostSum += orderPackCost;
+        } else if (order.category === 'CUSTOMER_RETURN') {
+          custReturnCount++;
+          // Customer Return: Reverse shipping is deducted (negative settlement)
+          orderPackCost = packPerOrder;
+          const damagedCost = countDamagedReturn ? totalItemMakingCost : 0;
+          orderNetProfit = order.settlement - orderPackCost - damagedCost;
+
+          totalBankSettlement += order.settlement;
+          if (order.settlement < 0) {
+            returnDeductionSum += Math.abs(order.settlement);
+          }
+          extraCostSum += (orderPackCost + damagedCost);
+        } else if (order.category === 'CANCELLED') {
+          cancelledCount++;
+          orderNetProfit = order.settlement;
+          totalBankSettlement += order.settlement;
+        } else {
+          // PENDING
+          pendingCount++;
+          orderNetProfit = 0;
+        }
+
+        order.unitCost = unitCost;
+        order.packCost = orderPackCost;
+        order.netProfit = orderNetProfit;
+        totalNetProfit += orderNetProfit;
+
+        // Aggregate per SKU
+        if (!skuMap.has(order.sku)) {
+          skuMap.set(order.sku, {
+            sku: order.sku,
+            unitCost: unitCost,
+            orders: 0,
+            delivered: 0,
+            rto: 0,
+            custReturn: 0,
+            pendingOrCancel: 0,
+            settlement: 0,
+            returnLoss: 0,
+            netProfit: 0
+          });
+        }
+        const s = skuMap.get(order.sku);
+        s.orders++;
+        if (order.category === 'DELIVERED') s.delivered++;
+        else if (order.category === 'RTO') s.rto++;
+        else if (order.category === 'CUSTOMER_RETURN') s.custReturn++;
+        else s.pendingOrCancel++;
+
+        if (order.category !== 'PENDING') {
+          s.settlement += order.settlement;
+          if (order.settlement < 0) s.returnLoss += Math.abs(order.settlement);
+          s.netProfit += orderNetProfit;
+        }
+      });
+
+      // Update Top KPI Cards
+      const dispatchedCount = deliveredCount + rtoCount + custReturnCount;
+      const deliveryRate = dispatchedCount > 0 ? ((deliveredCount / dispatchedCount) * 100).toFixed(1) : '0.0';
+      const totalReturns = rtoCount + custReturnCount;
+      const returnRate = dispatchedCount > 0 ? ((totalReturns / dispatchedCount) * 100).toFixed(1) : '0.0';
+
+      document.getElementById('kpiTotalOrders').textContent = totalOrders.toLocaleString('en-IN');
+      document.getElementById('kpiTotalOrdersSub').textContent = `${cancelledCount} Cancelled • ${pendingCount} Pending`;
+
+      document.getElementById('kpiDelivered').textContent = deliveredCount.toLocaleString('en-IN');
+      document.getElementById('kpiDeliveryRate').textContent = `${deliveryRate}%`;
+
+      document.getElementById('kpiTotalReturns').textContent = totalReturns.toLocaleString('en-IN');
+      document.getElementById('kpiReturnRate').textContent = `${returnRate}%`;
+      document.getElementById('kpiReturnsBreakdown').textContent = `${rtoCount} RTO • ${custReturnCount} Cust. Return`;
+
+      document.getElementById('kpiBankSettlement').textContent = formatCurrency(totalBankSettlement);
+      document.getElementById('kpiGrossDelivered').textContent = `Delivered payout: ${formatCurrency(deliveredPayoutSum)}`;
+
+      document.getElementById('kpiReturnDeduction').textContent = formatCurrency(returnDeductionSum);
+
+      // Net Profit / Loss Card Styling
+      const profitCard = document.getElementById('kpiNetProfitCard');
+      const profitTitle = document.getElementById('kpiNetProfitTitle');
+      const profitIcon = document.getElementById('kpiNetProfitIcon');
+      const profitVal = document.getElementById('kpiNetProfit');
+      const profitSub = document.getElementById('kpiNetProfitSub');
+
+      profitVal.textContent = formatCurrency(totalNetProfit);
+      if (totalNetProfit >= 0) {
+        profitCard.className = 'bg-emerald-50/80 rounded-2xl border-2 border-emerald-400 p-4 shadow-sm';
+        profitTitle.textContent = 'ASLI NET PROFIT';
+        profitTitle.className = 'text-emerald-800';
+        profitIcon.className = 'w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center';
+        profitVal.className = 'text-2xl font-extrabold text-emerald-700 mt-2';
+        profitSub.textContent = 'Sab kharch katne ke baad fayda';
+        profitSub.className = 'text-xs font-medium text-emerald-800 mt-1';
+      } else {
+        profitCard.className = 'bg-rose-50/80 rounded-2xl border-2 border-rose-400 p-4 shadow-sm';
+        profitTitle.textContent = 'ASLI NET LOSS';
+        profitTitle.className = 'text-rose-800';
+        profitIcon.className = 'w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center';
+        profitVal.className = 'text-2xl font-extrabold text-rose-700 mt-2';
+        profitSub.textContent = 'Returns/Cost ki wajah se nuksan';
+        profitSub.className = 'text-xs font-medium text-rose-800 mt-1';
+      }
+
+      // Update Visual Bars & Breakdown
+      const otherCount = cancelledCount + pendingCount;
+      const pctDel = totalOrders > 0 ? (deliveredCount / totalOrders) * 100 : 0;
+      const pctRto = totalOrders > 0 ? (rtoCount / totalOrders) * 100 : 0;
+      const pctCust = totalOrders > 0 ? (custReturnCount / totalOrders) * 100 : 0;
+      const pctOther = totalOrders > 0 ? (otherCount / totalOrders) * 100 : 0;
+
+      document.getElementById('chartOrderTotalBadge').textContent = `${totalOrders} Total Orders`;
+      document.getElementById('barDelivered').style.width = `${pctDel}%`;
+      document.getElementById('barRto').style.width = `${pctRto}%`;
+      document.getElementById('barCustReturn').style.width = `${pctCust}%`;
+      document.getElementById('barOther').style.width = `${pctOther}%`;
+
+      document.getElementById('legDelivered').textContent = `${deliveredCount} (${pctDel.toFixed(0)}%)`;
+      document.getElementById('legRto').textContent = `${rtoCount} (${pctRto.toFixed(0)}%)`;
+      document.getElementById('legCustReturn').textContent = `${custReturnCount} (${pctCust.toFixed(0)}%)`;
+      document.getElementById('legOther').textContent = `${otherCount} (${pctOther.toFixed(0)}%)`;
+
+      const marginPct = deliveredPayoutSum > 0 ? ((totalNetProfit / deliveredPayoutSum) * 100).toFixed(1) : '0.0';
+      const marginBadge = document.getElementById('profitMarginBadge');
+      marginBadge.textContent = `Margin: ${marginPct}%`;
+      marginBadge.className = totalNetProfit >= 0
+        ? 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700'
+        : 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700';
+
+      document.getElementById('finDeliveredPayout').textContent = formatCurrency(deliveredPayoutSum);
+      document.getElementById('finProductCost').textContent = `- ${formatCurrency(deliveredProductCostSum)}`;
+      document.getElementById('finReturnLoss').textContent = `- ${formatCurrency(returnDeductionSum)}`;
+      document.getElementById('finExtraCost').textContent = `- ${formatCurrency(extraCostSum)}`;
+
+      const finNetEl = document.getElementById('finNetTotal');
+      finNetEl.textContent = formatCurrency(totalNetProfit);
+      finNetEl.className = totalNetProfit >= 0 ? 'text-base font-extrabold text-emerald-700' : 'text-base font-extrabold text-rose-600';
+
+      // Tab Badges & Missing Cost Alert
+      document.getElementById('tabOrderCount').textContent = totalOrders;
+      document.getElementById('tabPendingCount').textContent = pendingCount;
+
+      skuSummaryList = Array.from(skuMap.values()).sort((a, b) => b.orders - a.orders);
+      const zeroCostSkus = skuSummaryList.filter(s => s.unitCost === 0 && s.delivered > 0).length;
+      const missingAlert = document.getElementById('missingCostAlert');
+      if (zeroCostSkus > 0) {
+        missingAlert.classList.remove('hidden');
+        document.getElementById('missingCostCountText').textContent = `${zeroCostSkus} SKUs ki cost ₹0 hai — sahi profit ke liye cost dalein`;
+      } else {
+        missingAlert.classList.add('hidden');
+      }
+
+      renderSkuTable();
+      renderOrdersTable();
+      renderPendingTable();
+    }
+
+    // =========================================================================
+    // TABLE RENDERERS (SKU TABLE, ORDERS LEDGER, PENDING SETTLEMENT)
+    // =========================================================================
+    function renderSkuTable() {
+      const tbody = document.getElementById('skuTableBody');
+      const query = (document.getElementById('skuSearchInput').value || '').toLowerCase().trim();
+
+      const filtered = skuSummaryList.filter(item => item.sku.toLowerCase().includes(query));
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-slate-400">Koi matching SKU nahi mila.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        const dispatched = item.delivered + item.rto + item.custReturn;
+        const retPct = dispatched > 0 ? (((item.rto + item.custReturn) / dispatched) * 100).toFixed(0) : '0';
+        const profitClass = item.netProfit >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-600 font-bold';
+        const highlightCost = item.unitCost === 0 && item.delivered > 0 ? 'border-amber-400 bg-amber-50' : 'border-slate-300 bg-white';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-4 font-semibold text-slate-900 max-w-[220px] truncate" title="${escapeHtml(item.sku)}">${escapeHtml(item.sku)}</td>
+            <td class="py-2.5 px-3 bg-emerald-50/30">
+              <div class="flex items-center gap-1">
+                <span class="text-slate-400 text-xs">₹</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="${item.unitCost || ''}"
+                  placeholder="0"
+                  onchange="updateSingleSkuCost('${escapeJsString(item.sku)}', this.value)"
+                  class="w-24 px-2 py-1 text-xs sm:text-sm font-bold text-slate-900 rounded-lg border ${highlightCost} focus:ring-2 focus:ring-meesho-500 outline-none"
+                />
+              </div>
+            </td>
+            <td class="py-3 px-3 text-center font-medium text-slate-700">${item.orders}</td>
+            <td class="py-3 px-3 text-center font-semibold text-emerald-700">${item.delivered}</td>
+            <td class="py-3 px-3 text-center text-amber-700">${item.rto}</td>
+            <td class="py-3 px-3 text-center text-rose-600">${item.custReturn}</td>
+            <td class="py-3 px-3 text-center">
+              <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${parseInt(retPct) > 25 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}">${retPct}%</span>
+            </td>
+            <td class="py-3 px-3 text-right font-medium text-slate-800">${formatCurrency(item.settlement)}</td>
+            <td class="py-3 px-3 text-right text-rose-600">${item.returnLoss > 0 ? '-' + formatCurrency(item.returnLoss) : '₹0'}</td>
+            <td class="py-3 px-4 text-right ${profitClass}">${formatCurrency(item.netProfit)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function updateSingleSkuCost(sku, newVal) {
+      const parsed = Math.max(0, parseFloat(newVal) || 0);
+      skuCosts[sku] = parsed;
+      recalculateAll();
+    }
+
+    function setOrderFilter(filter) {
+      currentOrderFilter = filter;
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        btn.className = 'filter-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200';
+      });
+      const activeBtn = document.getElementById(`filterBtn-${filter}`);
+      if (activeBtn) {
+        activeBtn.className = 'filter-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white';
+      }
+      renderOrdersTable();
+    }
+
+    function renderOrdersTable() {
+      const tbody = document.getElementById('ordersTableBody');
+      const query = (document.getElementById('orderSearchInput').value || '').toLowerCase().trim();
+
+      const filtered = unifiedOrders.filter(o => {
+        if (currentOrderFilter !== 'ALL' && o.category !== currentOrderFilter) return false;
+        if (query && !o.subOrderId.toLowerCase().includes(query) && !o.sku.toLowerCase().includes(query)) return false;
+        return true;
+      });
+
+      const displayLimit = 250;
+      const slice = filtered.slice(0, displayLimit);
+
+      if (slice.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Is filter mein koi order nahi mila.</td></tr>`;
+        document.getElementById('ordersPaginationInfo').textContent = '';
+        return;
+      }
+
+      tbody.innerHTML = slice.map(o => {
+        const statusBadges = {
+          DELIVERED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          RTO: 'bg-amber-50 text-amber-700 border-amber-200',
+          CUSTOMER_RETURN: 'bg-rose-50 text-rose-700 border-rose-200',
+          CANCELLED: 'bg-slate-100 text-slate-600 border-slate-200',
+          PENDING: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+        };
+        const badgeCls = statusBadges[o.category] || statusBadges.PENDING;
+        const totalCostShown = o.category === 'DELIVERED'
+          ? (o.unitCost * o.qty) + o.packCost
+          : (o.category === 'RTO' || o.category === 'CUSTOMER_RETURN' ? o.packCost : 0);
+
+        const profitText = o.category === 'PENDING'
+          ? '<span class="text-slate-400">Aana baaki</span>'
+          : `<span class="${o.netProfit >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-600 font-bold'}">${formatCurrency(o.netProfit)}</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-2.5 px-4 font-mono text-xs font-semibold text-slate-800">${escapeHtml(o.subOrderId)}</td>
+            <td class="py-2.5 px-3 text-slate-700 max-w-[200px] truncate" title="${escapeHtml(o.sku)}">${escapeHtml(o.sku)}</td>
+            <td class="py-2.5 px-3 text-center text-slate-600">${o.qty}</td>
+            <td class="py-2.5 px-3">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${badgeCls}">
+                ${escapeHtml(o.displayStatus)}
+              </span>
+            </td>
+            <td class="py-2.5 px-3 text-right font-medium ${o.settlement < 0 ? 'text-rose-600' : 'text-slate-800'}">
+              ${o.hasPaymentEntry ? formatCurrency(o.settlement) : '—'}
+            </td>
+            <td class="py-2.5 px-3 text-right text-slate-500">${totalCostShown > 0 ? formatCurrency(totalCostShown) : '₹0'}</td>
+            <td class="py-2.5 px-4 text-right">${profitText}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('ordersPaginationInfo').textContent = filtered.length > displayLimit
+        ? `Showing first ${displayLimit} of ${filtered.length} orders (Sabhi orders dekhne ke liye Excel Export karein)`
+        : `Showing ${filtered.length} orders`;
+    }
+
+    function renderPendingTable() {
+      const tbody = document.getElementById('pendingTableBody');
+      const pendingList = unifiedOrders.filter(o => o.category === 'PENDING');
+
+      if (pendingList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Koi pending settlement order nahi hai (Ya Order Report upload nahi ki gayi hai).</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = pendingList.slice(0, 250).map(o => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="py-2.5 px-4 font-mono text-xs font-semibold text-slate-800">${escapeHtml(o.subOrderId)}</td>
+          <td class="py-2.5 px-3 text-slate-700">${escapeHtml(o.sku)}</td>
+          <td class="py-2.5 px-3 text-center text-slate-600">${o.qty}</td>
+          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700">${escapeHtml(o.displayStatus)}</span></td>
+          <td class="py-2.5 px-3 text-slate-500 text-xs">${escapeHtml(o.orderDate || '—')}</td>
+          <td class="py-2.5 px-4 text-right font-medium text-slate-700">${formatCurrency(o.unitCost * o.qty)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition whitespace-nowrap';
+      });
+      const activeBtn = document.getElementById(`tabBtn-${tabId}`);
+      if (activeBtn) {
+        activeBtn.className = 'tab-btn active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-meesho-600 text-white shadow-sm transition whitespace-nowrap';
+      }
+    }
+
+    // =========================================================================
+    // DEMO DATA, TEMPLATE DOWNLOAD & FULL EXCEL EXPORT
+    // =========================================================================
+    function loadDemoData() {
+      rawPaymentRows = [
+        { 'Sub Order No': '94810231_1', 'Supplier SKU': '3D-ACRYLIC-LAMP-HEART', 'Quantity': 1, 'Live Order Status': 'Delivered', 'Final Settlement Amount': 312.50, 'Order Date': '2026-11-18' },
+        { 'Sub Order No': '94810232_1', 'Supplier SKU': '3D-ACRYLIC-LAMP-HEART', 'Quantity': 1, 'Live Order Status': 'Delivered', 'Final Settlement Amount': 312.50, 'Order Date': '2026-11-18' },
+        { 'Sub Order No': '94810233_1', 'Supplier SKU': '3D-ACRYLIC-LAMP-HEART', 'Quantity': 1, 'Live Order Status': 'Customer Return', 'Final Settlement Amount': -158.00, 'Order Date': '2026-11-19' },
+        { 'Sub Order No': '94810234_1', 'Supplier SKU': '3D-ACRYLIC-LAMP-HEART', 'Quantity': 1, 'Live Order Status': 'RTO', 'Final Settlement Amount': 0, 'Order Date': '2026-11-19' },
+        { 'Sub Order No': '94810235_1', 'Supplier SKU': 'CUSTOM-LED-NAMEPLATE', 'Quantity': 1, 'Live Order Status': 'Delivered', 'Final Settlement Amount': 445.00, 'Order Date': '2026-11-20' },
+        { 'Sub Order No': '94810236_1', 'Supplier SKU': 'CUSTOM-LED-NAMEPLATE', 'Quantity': 1, 'Live Order Status': 'Delivered', 'Final Settlement Amount': 445.00, 'Order Date': '2026-11-20' },
+        { 'Sub Order No': '94810237_1', 'Supplier SKU': 'CUSTOM-LED-NAMEPLATE', 'Quantity': 1, 'Live Order Status': 'Delivered', 'Final Settlement Amount': 445.00, 'Order Date': '2026-11-21' },
+        { 'Sub Order No': '94810238_1', 'Supplier SKU': 'CUSTOM-LED-NAMEPLATE', 'Quantity': 1, 'Live Order Status': 'RTO', 'Final Settlement Amount': 0, 'Order Date': '2026-11-21' },
+        { 'Sub Order No': '94810239_1', 'Supplier SKU': 'WOODEN-KEY-HOLDER', 'Quantity': 2, 'Live Order Status': 'Delivered', 'Final Settlement Amount': 298.00, 'Order Date': '2026-11-22' },
+        { 'Sub Order No': '94810240_1', 'Supplier SKU': 'WOODEN-KEY-HOLDER', 'Quantity': 1, 'Live Order Status': 'Customer Return', 'Final Settlement Amount': -149.00, 'Order Date': '2026-11-22' },
+        { 'Sub Order No': '94810241_1', 'Supplier SKU': 'WOODEN-KEY-HOLDER', 'Quantity': 1, 'Live Order Status': 'Customer Return', 'Final Settlement Amount': -149.00, 'Order Date': '2026-11-23' },
+        { 'Sub Order No': '94810242_1', 'Supplier SKU': '3D-ACRYLIC-LAMP-HEART', 'Quantity': 1, 'Live Order Status': 'Delivered', 'Final Settlement Amount': 312.50, 'Order Date': '2026-11-24' }
+      ];
+      rawPaymentHeaders = Object.keys(rawPaymentRows[0]);
+      autoDetectPaymentColumns(rawPaymentHeaders);
+
+      rawOrderRows = [
+        ...rawPaymentRows.map(r => ({
+          'Sub Order No': r['Sub Order No'],
+          'SKU': r['Supplier SKU'],
+          'Quantity': r['Quantity'],
+          'Reason for Credit Entry': r['Live Order Status'],
+          'Order Date': r['Order Date']
+        })),
+        { 'Sub Order No': '94810243_1', 'SKU': 'CUSTOM-LED-NAMEPLATE', 'Quantity': 1, 'Reason for Credit Entry': 'Shipped', 'Order Date': '2026-11-26' },
+        { 'Sub Order No': '94810244_1', 'SKU': '3D-ACRYLIC-LAMP-HEART', 'Quantity': 1, 'Reason for Credit Entry': 'Shipped', 'Order Date': '2026-11-27' },
+        { 'Sub Order No': '94810245_1', 'SKU': 'WOODEN-KEY-HOLDER', 'Quantity': 1, 'Reason for Credit Entry': 'Cancelled', 'Order Date': '2026-11-27' }
+      ];
+      rawOrderHeaders = Object.keys(rawOrderRows[0]);
+      autoDetectOrderColumns(rawOrderHeaders);
+
+      // Set realistic demo SKU costs
+      skuCosts['3D-ACRYLIC-LAMP-HEART'] = 145;
+      skuCosts['CUSTOM-LED-NAMEPLATE'] = 190;
+      skuCosts['WOODEN-KEY-HOLDER'] = 85;
+      document.getElementById('packagingCostInput').value = 12;
+
+      updateUploadCardUI('Payment', 'Demo_Payment_Report.xlsx', rawPaymentRows.length);
+      updateUploadCardUI('Orders', 'Demo_Order_Report.xlsx', rawOrderRows.length);
+      updateUploadCardUI('Costs', 'Demo_SKU_Costs.csv', 3);
+
+      buildColumnMapperUI();
+      reprocessData();
+      showToast('Demo data load ho gaya! Neeche aap apni real files bhi upload kar sakte hain.', 'info');
+    }
+
+    function resetAllData() {
+      rawPaymentRows = [];
+      rawPaymentHeaders = [];
+      rawOrderRows = [];
+      rawOrderHeaders = [];
+      unifiedOrders = [];
+      skuSummaryList = [];
+
+      document.getElementById('filePayment').value = '';
+      document.getElementById('fileOrders').value = '';
+      document.getElementById('fileCosts').value = '';
+
+      ['Payment', 'Orders', 'Costs'].forEach(t => {
+        document.getElementById(`badge${t}`).textContent = t === 'Payment' ? 'Pending' : 'Optional';
+        document.getElementById(`badge${t}`).className = 'text-xs font-medium text-slate-400';
+        document.getElementById(`status${t}`).innerHTML = `<span>Click ya file drag karein</span><i class="fa-solid fa-cloud-arrow-up text-slate-400"></i>`;
+      });
+
+      document.getElementById('columnMapperBar').classList.add('hidden');
+      document.getElementById('columnMapperPanel').classList.add('hidden');
+      document.getElementById('dashboardContent').classList.add('hidden');
+      document.getElementById('emptyStateSection').classList.remove('hidden');
+      document.getElementById('btnResetAll').classList.add('hidden');
+      showToast('Data clear kar diya gaya hai (Saved SKU costs safe hain).', 'info');
+    }
+
+    function downloadSampleCostTemplate() {
+      const sampleRows = skuSummaryList.length > 0
+        ? skuSummaryList.map(s => ({ SKU: s.sku, 'Cost Price': s.unitCost || 0 }))
+        : [
+            { SKU: '3D-ACRYLIC-LAMP-HEART', 'Cost Price': 145 },
+            { SKU: 'CUSTOM-LED-NAMEPLATE', 'Cost Price': 190 },
+            { SKU: 'WOODEN-KEY-HOLDER', 'Cost Price': 85 }
+          ];
+      const ws = XLSX.utils.json_to_sheet(sampleRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'SKU_Costs');
+      XLSX.writeFile(wb, 'Meesho_SKU_Cost_Template.csv');
+    }
+
+    function exportFullExcelReport() {
+      if (unifiedOrders.length === 0) return;
+
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: SKU-Wise Profit Summary
+      const skuSheetData = skuSummaryList.map(s => ({
+        'Product SKU': s.sku,
+        'Cost Per Unit (INR)': s.unitCost,
+        'Total Orders': s.orders,
+        'Delivered': s.delivered,
+        'RTO Return': s.rto,
+        'Customer Return': s.custReturn,
+        'Bank Settlement (INR)': Number(s.settlement.toFixed(2)),
+        'Return Shipping Loss (INR)': Number(s.returnLoss.toFixed(2)),
+        'Net Profit / Loss (INR)': Number(s.netProfit.toFixed(2))
+      }));
+      const wsSku = XLSX.utils.json_to_sheet(skuSheetData);
+      XLSX.utils.book_append_sheet(wb, wsSku, 'SKU_Profit_Summary');
+
+      // Sheet 2: All Orders Ledger
+      const orderSheetData = unifiedOrders.map(o => ({
+        'Sub Order No': o.subOrderId,
+        'SKU': o.sku,
+        'Quantity': o.qty,
+        'Category': o.category,
+        'Status': o.displayStatus,
+        'Meesho Settlement (INR)': Number(o.settlement.toFixed(2)),
+        'Unit Making Cost (INR)': o.unitCost,
+        'Packaging Cost (INR)': o.packCost,
+        'Net Profit / Loss (INR)': Number(o.netProfit.toFixed(2)),
+        'Order Date': o.orderDate
+      }));
+      const wsOrders = XLSX.utils.json_to_sheet(orderSheetData);
+      XLSX.utils.book_append_sheet(wb, wsOrders, 'Order_Wise_Ledger');
+
+      XLSX.writeFile(wb, `Meesho_Profit_Loss_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast('Excel Report download ho gayi!');
+    }
+
+    // =========================================================================
+    // FORMATTING & SECURITY HELPERS
+    // =========================================================================
+    function formatCurrency(num) {
+      const val = Number(num) || 0;
+      const absStr = Math.abs(val).toLocaleString('en-IN', {
+        minimumFractionDigits: val % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2
+      });
+      return val < 0 ? `-₹${absStr}` : `₹${absStr}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function escapeJsString(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+  </script>
+</body>
+</html>
